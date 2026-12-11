@@ -52,6 +52,12 @@ m =
     PageEnd = function() return m.PageTop + m.PAGE_HEIGHT - 1 end,
     
     IsSetValue = false, -- indikuje mod nastavovani hodnoty
+
+    -- Zrychleni enkoderu pri editaci hodnoty
+    ACCEL_TIME = 0.08,      -- cvaknuti rychleji nez po 80 ms = rychle otaceni
+    ACCEL_STEP = 5,         -- o kolik hodnot se skoci pri rychlem otaceni
+    ACCEL_MIN_VALUES = 20,  -- zrychleni jen u seznamu s vic hodnotami
+    LastTurn = 0,
     --
 
     -- Inicializace displeje
@@ -136,12 +142,50 @@ m.PrintMenu = function (reverse, pos)
     end
 
     for row = from, to, step do
-        if (row==pos) then
-            m.PrintRow(row, m.ITEM_MODE_SELECTED);
-        else
-            m.PrintRow(row, m.ITEM_MODE_PRINTED);
+        if (row <= m.MenuLength) then
+            if (row==pos) then
+                m.PrintRow(row, m.ITEM_MODE_SELECTED);
+            else
+                m.PrintRow(row, m.ITEM_MODE_PRINTED);
+            end
         end
     end
+end
+
+-- Prekresli jeden radek, pokud je na aktualni strance
+-- (pouziva se, kdyz se hodnota radku zmeni zvenku)
+m.RefreshRow = function (row)
+    if (row < m.PageTop or row > m.PageEnd() or row > m.MenuLength) then
+        return
+    end
+
+    local mode = m.ITEM_MODE_PRINTED
+    if (row == m.CursorPos) then
+        if (m.IsSetValue) then mode = m.ITEM_MODE_EDITED else mode = m.ITEM_MODE_SELECTED end
+    end
+
+    m.PrintRow(row, mode)
+end
+
+-- Prepne na jiny seznam polozek (podmenu)
+-- <menuList>   - novy seznam polozek
+-- <pos>        - radek, na ktery se postavi kurzor (vychozi 1)
+m.SetList = function (menuList, pos)
+    m.MenuList = menuList
+    m.SetValuesCount(m.MenuList)
+    m.MenuLength = m.ArrayLength(m.MenuList)
+
+    pos = pos or 1
+    if (pos > m.MenuLength) then pos = m.MenuLength end
+
+    m.IsSetValue = false
+    m.CursorPos = pos
+    m.LastPos = pos
+    m.PageTop = pos - m.PAGE_HEIGHT + 1
+    if (m.PageTop < 1) then m.PageTop = 1 end
+
+    gdisplay.clear()
+    m.PrintMenu(false, pos)
 end
 
 -- Vraci delku pole
@@ -165,7 +209,16 @@ end
 -- <menuItem>   - menu, ktere nastavujeme
 -- <dir>        - smer otaceni encoderu (-1;1)
 m.SetValue = function (menuItem, dir)
-    local index = menuItem.SelIndex + dir
+    -- Zrychleni: u dlouhych seznamu (vic nez ACCEL_MIN_VALUES hodnot) skace
+    -- rychle otaceni (cvaknuti do ACCEL_TIME s od predchoziho) po ACCEL_STEP
+    local now = os.clock()
+    local step = 1
+    if (menuItem.ValuesCount > m.ACCEL_MIN_VALUES and now - m.LastTurn < m.ACCEL_TIME) then
+        step = m.ACCEL_STEP
+    end
+    m.LastTurn = now
+
+    local index = menuItem.SelIndex + dir * step
 
     if (index < 1) then 
         index = 1
@@ -192,7 +245,14 @@ end
 -- <dir>        - smer otaceni
 -- <counter>    - pozice ankoderu
 -- <button>     - stisk tlacitka
-m.EncoderCallback = function (dir, counter, button)  
+m.EncoderCallback = function (dir, counter, button)
+    -- Akcni polozka (napr. vstup do podmenu): stisk spusti Action misto editace
+    local item = m.MenuList[m.CursorPos]
+    if (button==1 and m.IsSetValue==false and item ~= nil and item.Action ~= nil) then
+        item.Action()
+        return
+    end
+
     if (button==1 and m.IsSetValue==true) then
         m.IsSetValue = false
         m.PrintValue(m.CursorPos, m.ITEM_MODE_SELECTED)
@@ -202,10 +262,20 @@ m.EncoderCallback = function (dir, counter, button)
         if menuItem.ValueChanged ~= nil then
             menuItem.ValueChanged(menuItem.SelIndex, m.GetCurrentValue())
         end
+
+        -- EditEnd (volitelne): konec editace hodnoty
+        if menuItem.EditEnd ~= nil then
+            menuItem.EditEnd(menuItem.SelIndex, m.GetCurrentValue())
+        end
         --
     elseif (button==1 and m.IsSetValue==false) then
-        m.IsSetValue = true 
+        m.IsSetValue = true
         m.PrintValue(m.CursorPos, m.ITEM_MODE_EDITED)
+
+        -- EditStart (volitelne): zacatek editace hodnoty
+        if item ~= nil and item.EditStart ~= nil then
+            item.EditStart(item.SelIndex, m.GetCurrentValue())
+        end
     elseif (m.IsSetValue) then
         m.SetValue(m.MenuList[m.CursorPos], dir)
     elseif (not m.IsSetValue and dir ~=0) then
