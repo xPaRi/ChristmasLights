@@ -551,8 +551,7 @@ GPIO12 (MTDI) ESP32 čte při startu a podle něj nastaví napětí pro flash. P
 | `esp32/`         | **Aktuální software pro desku** (`xmas.lua`, `menu.lua`, `wifi.lua`, `fx_*.lua`, `_run.lua`)|
 | `3dprinting/`    | Modely a G-kódy pro 3D tisk hvězdiček a ovládací skříňky                                |
 | `backup/`        | Zálohy desek (v `.gitignore`, do gitu se neukládá)                                      |
-| `autoHotKey.ahk` | Klávesové zkratky pro PuTTY (Win+T otevře konzoli, F12 spustí menu)                     |
-| `.vscode/`       | Starší nastavení VS Code; úloha UPLOAD volá `wcc` (port je třeba změnit z COM5 na COM7) |
+| `photos/`        | Fotky hotového řetězu a ovládací skříňky                                                |
 
 ***
 
