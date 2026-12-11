@@ -10,4 +10,9 @@ function LoadLua(path)
     return f
 end
 
+-- Kratka pauza po startu: bez ni stripovane nacitani obcas shodilo desku
+-- (Guru Meditation LoadProhibited), kdyz se nespoustela wifi a program
+-- startoval hned po zapnuti.
+thread.sleepms(2000)
+
 LoadLua("/xmas.lua")()

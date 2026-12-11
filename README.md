@@ -231,6 +231,8 @@ Nastavení se ukládá do NVS do jmenného prostoru `xmas`:
 | ---------------------------- | --------------------------------------- |
 | `fx1`, `fx2`                 | vybraný efekt pásku                     |
 | `c1`, `c2`                   | počet LED pásku                         |
+| `wifi`                       | wifi zapnutá (1) nebo vypnutá (0)       |
+| `wfTry`                      | pomocný příznak proti opakovanému pádu při startu wifi |
 | `b1_<efekt>`, `b2_<efekt>`   | jas efektu na pásku (např. `b1_Ohen`)   |
 | `r1_<efekt>`, `r2_<efekt>`   | rychlost efektu na pásku 1–100 (např. `r2_Duha`) |
 
@@ -300,12 +302,24 @@ Podmenu **Konfigurace**:
 | ----- | ------- | ---------------------------------------------- |
 | LED 1 | 1–60    | počet LED na pásku 1 (výchozí 20)              |
 | LED 2 | 1–60    | počet LED na pásku 2 (výchozí 3)               |
+| WiFi  | Zap/Vyp | wifi ChristmasLights; po potvrzení změny se deska sama restartuje |
 | Zpet  | `<`     | stisk vrátí do hlavního menu                   |
 
 Změna počtu LED se projeví hned, LED za novým koncem pásku zhasnou. Během editace
 počtu LED (od stisku tlačítka do potvrzení) ukazuje pásek **náhled délky**: všechny
 hvězdy svítí zeleně, poslední červeně, na poloviční jas (`PREVIEW_LEVEL` = 128). Po
 potvrzení se vrátí běžný efekt.
+
+Wifi se dá zapnout jen při startu (potřebuje paměť dřív, než se načte zbytek
+programu), proto změna znamená restart. Vypnutá wifi uvolní asi 70 kB paměti
+a nikdo v dosahu nemůže řetěz ovládat.
+
+**Stavový řádek.** Displej je dvoubarevný: horních 48 řádků je modrých, spodních
+16 oranžových (displej je otočený, proto je oranžový pruh dole). Menu se kreslí jen
+do modré části (`POS_Y = -1` v `menu.lua`) a oranžový pruh slouží jako stavový řádek.
+Ukazuje krátké zprávy („Ulozeno“ po uložení nastavení, „Restart...“), jinak aktuální
+efekt pásku v režimu Auto a když Auto neběží, stav wifi („WiFi 192.168.4.1“ nebo
+„WiFi vypnuta“). Z programu se píše funkcí `Status(text, sekundy)`.
 
 Postup:
 
@@ -501,6 +515,18 @@ Ošetření v `xmas.lua`:
 - před nahráváním přes `wcc` nastav v konzoli `Paused = true`.
 
 Zbytkové riziko: kdyby se enkodérem otočilo přesně během zápisu do NVS (zlomek sekundy), deska se může restartovat. Nastavení i program se po restartu obnoví.
+
+### Pád hned po startu bez wifi
+
+Když se wifi nespouští, program by se rozběhl hned po zapnutí. Načítání souborů bez
+ladicích informací (`STRIP`) v tu chvíli shazovalo desku (`Guru Meditation …
+LoadProhibited`) a deska se restartovala dokola. Proto `_run.lua` na začátku 2 s
+čeká. Po restartu ze zatuhlé desky zůstává na displeji poslední text, protože displej
+si obsah drží, dokud ho program znovu nenastaví.
+
+**Jak se dostat do konzole, když deska padá při startu:** otevři konzoli, resetuj
+desku a hned opakovaně posílej Ctrl+C. Lua RTOS přeruší `autorun.lua` a ukáže
+prompt `/ >`. Pak jde nahrát opravený soubor přes `wcc`.
 
 ### GPIO12 je strapping pin
 

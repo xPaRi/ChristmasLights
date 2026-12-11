@@ -28,7 +28,14 @@ m =
     --
 
     -- Pozice a rozmery menu
-    POS_Y = 0,
+    -- Displej je dvoubarevny: hornich 48 radku modre, spodnich 16 oranzove
+    -- (displej je otoceny). Menu (4 radky) ma byt cele v modre casti, proto
+    -- POS_Y = -1, jinak by spodky pismen ctvrteho radku svitily oranzove.
+    POS_Y = -1,
+
+    -- Stavovy radek v oranzovem pruhu
+    STATUS_Y = 48,
+    StatusText = "",
 
     TEXT_X = 1,
     TEXT_WIDTH = 72,
@@ -186,6 +193,14 @@ m.SetList = function (menuList, pos)
 
     gdisplay.clear()
     m.PrintMenu(false, pos)
+    m.Status(m.StatusText)
+end
+
+-- Vypise text do stavoveho radku (spodni oranzovy pruh displeje)
+m.Status = function (text)
+    m.StatusText = text
+    gdisplay.rect({0, m.STATUS_Y}, 128, 16, gdisplay.BLACK, gdisplay.BLACK)
+    gdisplay.write({1, m.STATUS_Y + 3}, text, gdisplay.WHITE, gdisplay.BLACK)
 end
 
 -- Vraci delku pole

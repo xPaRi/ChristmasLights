@@ -20,7 +20,9 @@
 -- Nacitani Lua souboru (v _run.lua bez ladicich informaci kvuli pameti)
 LoadLua = LoadLua or function(path) return assert(loadfile(path)) end
 
-WIFI = true
+-- Zapnuti wifi se pamatuje v NVS (klic "wifi": 1 zap, 0 vyp; meni se v Konfig)
+local wfOk, wfVal = pcall(nvs.read, "xmas", "wifi")
+WIFI = not (wfOk and wfVal == 0)
 Web = nil
 if WIFI then
     local ok, res = pcall(function()
@@ -370,7 +372,15 @@ for k = 1, 2 do
     ConfigMenu[k].EditEnd = function() Strips[k].Preview = false end
 end
 
-ConfigMenu[3] = { Text = "Zpet", Values = {"<"}, SelIndex = 1,
+-- Wifi: zmena se projevi az po restartu (wifi musi startovat jako prvni),
+-- po potvrzeni ji hlavni smycka ulozi a desku restartuje
+ConfigMenu[3] = { Text = "WiFi", Values = {"Zap", "Vyp"}, SelIndex = WIFI and 1 or 2,
+                  ValueChanged = function(i, v)
+                      local want = (v == "Zap")
+                      if want ~= WIFI then WifiRequested = want end
+                  end }
+
+ConfigMenu[4] = { Text = "Zpet", Values = {"<"}, SelIndex = 1,
                   Action = function() Menu.SetList(MainMenu, 7) end }
 
 if Menu ~= nil then
@@ -399,6 +409,50 @@ function WebSet(list, row, value)
     return true
 end
 
+-- Stavovy radek (spodni oranzovy pruh displeje) -------------------------------
+-- Prednost ma kratka zprava (Status), jinak aktualni efekt pasku v rezimu Auto,
+-- jinak stav wifi.
+local stMsg, stUntil, stLast = nil, 0, nil
+
+function Status(text, sec)
+    stMsg, stUntil = text, os.clock() + (sec or 2)
+    stLast = nil
+end
+
+local function StatusText()
+    if stMsg ~= nil and os.clock() < stUntil then return stMsg end
+    local a = {}
+    for k, s in ipairs(Strips) do
+        if s.Auto then a[#a + 1] = (s.FxMod or "?") end
+    end
+    if #a == 1 then return "Auto: " .. a[1] end
+    if #a == 2 then return a[1] .. " / " .. a[2] end
+    if not WIFI then return "WiFi vypnuta" end
+    if Web == nil then return "WiFi chyba" end
+    return "WiFi 192.168.4.1"
+end
+
+function UpdateStatus()
+    if Menu == nil then return end
+    local t = StatusText()
+    if t ~= stLast then
+        stLast = t
+        Menu.Status(t)
+    end
+end
+
+-- Zmena zapnuti wifi: ulozit a restartovat (wifi se spousti jen pri startu)
+function ApplyWifi()
+    local want = WifiRequested
+    WifiRequested = nil
+    if SaveRequested then SaveRequested = false SaveCfg() end
+    thread.sleepms(20)
+    pcall(nvs.write, "xmas", "wifi", want and 1 or 0)
+    if Menu ~= nil then Menu.Status("Restart...") end
+    thread.sleepms(800)
+    os.exit()
+end
+
 -- Hlavni smycka: jedno vlakno kresli oba pasky, obsluhuje web a uklada.
 -- (Jedno vlakno misto tri setri pamet, kterou potrebuje wifi.)
 -- Ukladani do NVS az 3 s po posledni zmene, mezi snimky, kdy neopixel
@@ -422,7 +476,12 @@ thread.start(function()
                 SaveRequested = false
                 thread.sleepms(20)
                 SaveCfg()
+                Status("Ulozeno", 2)
             end
+            if WifiRequested ~= nil and os.clock() - LastInput > 1 then
+                ApplyWifi()
+            end
+            if Strip1.Frames % 25 == 0 then pcall(UpdateStatus) end
             -- zbytek snimku dospat (kresleni obou pasku zabere cast snimku)
             local rest = FRAME_MS - math.floor((os.clock() - t0) * 1000)
             thread.sleepms(rest > 2 and rest or 2)
